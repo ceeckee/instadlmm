@@ -373,7 +373,11 @@ async function accountCompletedLaunch(
   record: LaunchJournalRecord,
   walletPublicKey: PublicKey
 ): Promise<LaunchJournalRecord> {
-  if (record.phase !== "complete" || !dependencies.launchAccounting) return record;
+  if (
+    record.phase !== "complete" ||
+    record.manifest.network !== "mainnet-beta" ||
+    !dependencies.launchAccounting
+  ) return record;
   try {
     return (await dependencies.launchAccounting.hydrateMany([record], walletPublicKey))[0] ?? record;
   } catch {

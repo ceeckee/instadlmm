@@ -57,7 +57,10 @@ export class PositionService implements PositionServiceContract {
     ]);
     const positionKeys = new Set(positions.map((position) => position.positionPublicKey));
     const relevantLaunches = launches.filter(
-      (record) => record.positionPublicKey && positionKeys.has(record.positionPublicKey)
+      (record) =>
+        record.manifest.network === "mainnet-beta" &&
+        record.positionPublicKey &&
+        positionKeys.has(record.positionPublicKey)
     );
     let accountedLaunches = relevantLaunches;
     try {

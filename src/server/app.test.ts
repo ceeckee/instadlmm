@@ -311,6 +311,35 @@ describe("loopback API", () => {
     expect(launch.json().record).toMatchObject({ phase: "complete", id: launchId });
   });
 
+  it("does not query the mainnet launch accountant for a legacy devnet launch", async () => {
+    const launchAccounting = { hydrateMany: vi.fn() };
+    const state = await fixture({ launchAccounting });
+    openApps.push(state.app);
+    const payload = {
+      network: "devnet",
+      tokenMint: state.inspection.mint,
+      amountUi: "100",
+      initialPriceSol: "0.000001",
+      rangePercent: 500,
+      feeBps: 100,
+      binStep: 125
+    };
+    const preview = await state.app.inject({
+      method: "POST",
+      url: "/api/preview",
+      headers: { "x-instadlmm-session": sessionToken },
+      payload
+    });
+    await state.app.inject({
+      method: "POST",
+      url: "/api/launch",
+      headers: { "x-instadlmm-session": sessionToken },
+      payload: { ...payload, launchId: preview.json().launchId }
+    });
+
+    expect(launchAccounting.hydrateMany).not.toHaveBeenCalled();
+  });
+
   it("captures one live price and launches mainnet without a price or network input", async () => {
     const state = await fixture({ mainnetEnabled: true });
     openApps.push(state.app);
