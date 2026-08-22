@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 
 import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyInstance } from "fastify";
+import type { PublicKey } from "@solana/web3.js";
 import { z } from "zod";
 
 import {
@@ -18,6 +19,7 @@ import {
   type Network
 } from "../domain/launch-plan.js";
 import { createLaunchId, type LaunchJournal, type LaunchJournalRecord } from "./launch-journal.js";
+import type { LaunchCostAccountingContract } from "./launch-cost-accounting.js";
 import { runLaunch, type LaunchClient } from "./launch-runner.js";
 import type { MarketPrice, MarketPriceService } from "./market-price.js";
 import type { LaunchCostEstimate } from "./launch-cost.js";
@@ -76,6 +78,7 @@ export interface AppDependencies {
   staticRoot?: string;
   allowedOriginPorts?: number[];
   positionService?: PositionServiceContract;
+  launchAccounting?: LaunchCostAccountingContract;
 }
 
 export function buildApp(dependencies: AppDependencies): FastifyInstance {
@@ -149,7 +152,7 @@ export function buildApp(dependencies: AppDependencies): FastifyInstance {
       throw new ApiError("PREVIEW_STALE", "Launch inputs changed after preview. Simulate again.", 409);
     }
     const client = dependencies.clientForNetwork(input.network);
-    const record = await runLaunch(
+    const launched = await runLaunch(
       plan,
       wallet,
       client,
@@ -158,6 +161,7 @@ export function buildApp(dependencies: AppDependencies): FastifyInstance {
         ? dependencies.totalAccelerationBudgetLamports
         : undefined
     );
+    const record = await accountCompletedLaunch(dependencies, launched, wallet.publicKey);
     return { record };
   });
 
@@ -187,13 +191,14 @@ export function buildApp(dependencies: AppDependencies): FastifyInstance {
       if (resumableMatchesInput(resumable, input, inspection)) {
         const resumedPlan = resumable.manifest as unknown as LaunchPlan & { marketPrice: MarketPrice };
         await assertLaunchFunding(dependencies, resumedPlan, wallet);
-        const record = await runLaunch(
+        const launched = await runLaunch(
           resumedPlan,
           wallet,
           dependencies.clientForNetwork("mainnet-beta"),
           dependencies.journal,
           dependencies.totalAccelerationBudgetLamports
         );
+        const record = await accountCompletedLaunch(dependencies, launched, wallet.publicKey);
         return {
           inspection,
           marketPrice: resumedPlan.marketPrice,
@@ -239,13 +244,14 @@ export function buildApp(dependencies: AppDependencies): FastifyInstance {
       await client.assertPoolCompatible(plan, poolAddress);
     }
     await assertLaunchFunding(dependencies, plan, wallet);
-    const record = await runLaunch(
+    const launched = await runLaunch(
       plan,
       wallet,
       dependencies.clientForNetwork("mainnet-beta"),
       dependencies.journal,
       dependencies.totalAccelerationBudgetLamports
     );
+    const record = await accountCompletedLaunch(dependencies, launched, wallet.publicKey);
     return { inspection, marketPrice, plan, record, resumed: false };
   });
 
@@ -360,6 +366,19 @@ function requirePositionService(dependencies: AppDependencies): PositionServiceC
     throw new ApiError("POSITION_SERVICE_UNAVAILABLE", "Position management is not configured.", 503);
   }
   return dependencies.positionService;
+}
+
+async function accountCompletedLaunch(
+  dependencies: AppDependencies,
+  record: LaunchJournalRecord,
+  walletPublicKey: PublicKey
+): Promise<LaunchJournalRecord> {
+  if (record.phase !== "complete" || !dependencies.launchAccounting) return record;
+  try {
+    return (await dependencies.launchAccounting.hydrateMany([record], walletPublicKey))[0] ?? record;
+  } catch {
+    return record;
+  }
 }
 
 async function assertLaunchFunding(

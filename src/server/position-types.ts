@@ -19,6 +19,11 @@ export interface PositionLaunchSummary {
   feeBps?: number;
   binStep?: number;
   capturedPriceSolPerToken?: string;
+  poolAction?: "created" | "reused";
+  launchCostStatus?: "complete" | "incomplete";
+  totalLaunchCostLamports?: string;
+  totalLaunchCostSol?: string;
+  missingLaunchTransactions?: number;
   updatedAt: string;
 }
 

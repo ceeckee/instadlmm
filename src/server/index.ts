@@ -8,6 +8,7 @@ import { ExitJournal } from "./exit-journal.js";
 import { ExitRunner } from "./exit-runner.js";
 import { JupiterSwapClient } from "./jupiter-swap.js";
 import { LaunchJournal } from "./launch-journal.js";
+import { LaunchCostAccountingService } from "./launch-cost-accounting.js";
 import { JupiterMarketPriceService } from "./market-price.js";
 import { readInstantMainnetConfig } from "./mainnet-config.js";
 import { MeteoraOnchainClient } from "./meteora-adapter.js";
@@ -84,12 +85,22 @@ const clientForNetwork = (network: Network) => {
 };
 
 const mainnetClient = clientForNetwork("mainnet-beta");
+const launchAccounting = new LaunchCostAccountingService(
+  getConnection("mainnet-beta"),
+  journal
+);
 const exitRunner = new ExitRunner(
   mainnetClient,
   new JupiterSwapClient(mainnetConfig.jupiterApiKey),
   exitJournal
 );
-const positionService = new PositionService(mainnetClient, journal, exitJournal, exitRunner);
+const positionService = new PositionService(
+  mainnetClient,
+  journal,
+  exitJournal,
+  exitRunner,
+  launchAccounting
+);
 
 const app = buildApp({
   walletStore,
@@ -100,6 +111,7 @@ const app = buildApp({
   allowedOriginPorts: [5173, port],
   staticRoot: join(projectRoot, "dist"),
   positionService,
+  launchAccounting,
   inspectMint: async (network, mint, walletPublicKey) =>
     inspectMint(getConnection(network), network, mint, new (await import("@solana/web3.js")).PublicKey(walletPublicKey)),
   clientForNetwork

@@ -20,12 +20,19 @@ export interface LaunchTransactionReader {
   ): Promise<Array<ParsedTransactionWithMeta | null>>;
 }
 
+export interface LaunchCostAccountingContract {
+  hydrateMany(
+    records: LaunchJournalRecord[],
+    walletPublicKey: PublicKey
+  ): Promise<LaunchJournalRecord[]>;
+}
+
 interface LaunchCostAccountingOptions {
   cooldownMs?: number;
   now?: () => number;
 }
 
-export class LaunchCostAccountingService {
+export class LaunchCostAccountingService implements LaunchCostAccountingContract {
   private readonly cooldownMs: number;
   private readonly now: () => number;
 

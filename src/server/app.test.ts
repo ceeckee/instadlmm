@@ -12,7 +12,11 @@ import { WalletStore } from "./wallet-store.js";
 
 const sessionToken = "test-session-token";
 
-async function fixture(options: { mainnetEnabled?: boolean; positionService?: any } = {}) {
+async function fixture(options: {
+  mainnetEnabled?: boolean;
+  positionService?: any;
+  launchAccounting?: any;
+} = {}) {
   const root = await mkdtemp(join(tmpdir(), "instadlmm-app-"));
   const walletStore = new WalletStore(join(root, ".local", "wallet.json"));
   const wallet = await walletStore.ensure();
@@ -91,7 +95,8 @@ async function fixture(options: { mainnetEnabled?: boolean; positionService?: an
     mainnetEnabled: options.mainnetEnabled ?? false,
     totalAccelerationBudgetLamports: 100_000_000,
     marketPrice,
-    positionService: options.positionService
+    positionService: options.positionService,
+    launchAccounting: options.launchAccounting
   });
   return { app, wallet, inspection, marketPrice, launchClient, journal, launchCost };
 }
@@ -331,6 +336,45 @@ describe("loopback API", () => {
       marketPrice: { priceSolPerToken: "0.000001", source: "jupiter-v3" },
       plan: { network: "mainnet-beta", initialPriceSol: "0.000001" },
       record: { phase: "complete" }
+    });
+  });
+
+  it("returns locally persisted actual accounting with a completed instant launch", async () => {
+    const launchAccounting = {
+      hydrateMany: vi.fn().mockImplementation(async (records) => records.map((record) => ({
+        ...record,
+        poolAction: "created",
+        launchCost: {
+          status: "complete",
+          totalLamports: "12345",
+          transactionCount: 3,
+          missingTransactionCount: 0,
+          calculatedAt: "2026-08-22T12:00:00.000Z"
+        }
+      })))
+    };
+    const state = await fixture({ mainnetEnabled: true, launchAccounting });
+    openApps.push(state.app);
+
+    const response = await state.app.inject({
+      method: "POST",
+      url: "/api/instant-launch",
+      headers: { "x-instadlmm-session": sessionToken },
+      payload: {
+        tokenMint: state.inspection.mint,
+        amountUi: "100",
+        rangePercent: 1000,
+        feeBps: 100,
+        binStep: 125
+      }
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(launchAccounting.hydrateMany).toHaveBeenCalledWith(expect.any(Array), state.wallet.publicKey);
+    expect(response.json().record).toMatchObject({
+      phase: "complete",
+      poolAction: "created",
+      launchCost: { status: "complete", totalLamports: "12345" }
     });
   });
 

@@ -4,6 +4,7 @@ import type { Keypair, PublicKey } from "@solana/web3.js";
 
 import type { ExitJournal, ExitJournalRecord } from "./exit-journal.js";
 import type { ExitRunner } from "./exit-runner.js";
+import type { LaunchCostAccountingContract } from "./launch-cost-accounting.js";
 import type { LaunchJournal } from "./launch-journal.js";
 import type { OnchainExitPreview } from "./meteora-adapter.js";
 import type {
@@ -44,6 +45,7 @@ export class PositionService implements PositionServiceContract {
     private readonly launchJournal: LaunchJournal,
     private readonly exitJournal: ExitJournal,
     private readonly exitRunner: ExitRunner,
+    private readonly launchAccounting: LaunchCostAccountingContract,
     private readonly previewTtlMs = 5 * 60_000
   ) {}
 
@@ -53,8 +55,18 @@ export class PositionService implements PositionServiceContract {
       this.launchJournal.list(),
       this.exitJournal.list()
     ]);
+    const positionKeys = new Set(positions.map((position) => position.positionPublicKey));
+    const relevantLaunches = launches.filter(
+      (record) => record.positionPublicKey && positionKeys.has(record.positionPublicKey)
+    );
+    let accountedLaunches = relevantLaunches;
+    try {
+      accountedLaunches = await this.launchAccounting.hydrateMany(relevantLaunches, wallet.publicKey);
+    } catch {
+      // Accounting is read-only metadata and must never hide a live position.
+    }
     const launchByPosition = new Map(
-      launches
+      accountedLaunches
         .filter((record) => record.positionPublicKey)
         .map((record) => [record.positionPublicKey!, record])
     );
@@ -78,6 +90,19 @@ export class PositionService implements PositionServiceContract {
               : { binStep: numeric(launch.manifest.binStep) }),
             ...(typeof marketPrice?.priceSolPerToken === "string"
               ? { capturedPriceSolPerToken: marketPrice.priceSolPerToken }
+              : {}),
+            ...(launch.poolAction ? { poolAction: launch.poolAction } : {}),
+            ...(launch.launchCost
+              ? {
+                  launchCostStatus: launch.launchCost.status,
+                  ...(launch.launchCost.totalLamports === undefined
+                    ? {}
+                    : {
+                        totalLaunchCostLamports: launch.launchCost.totalLamports,
+                        totalLaunchCostSol: formatRawTokenAmount(BigInt(launch.launchCost.totalLamports), 9)
+                      }),
+                  missingLaunchTransactions: launch.launchCost.missingTransactionCount
+                }
               : {}),
             updatedAt: launch.updatedAt
           }

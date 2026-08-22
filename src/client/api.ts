@@ -75,6 +75,15 @@ export interface LaunchRecordView {
   liquiditySignatures?: string[];
   completedLiquidityTransactions?: number;
   totalLiquidityTransactions?: number;
+  poolAction?: "created" | "reused";
+  launchCost?: {
+    status: "complete" | "incomplete";
+    totalLamports?: string;
+    transactionCount: number;
+    missingTransactionCount: number;
+    calculatedAt: string;
+    retryAfter?: string;
+  };
   lastError?: unknown;
 }
 
@@ -170,6 +179,11 @@ export interface PositionView {
     feeBps?: number;
     binStep?: number;
     capturedPriceSolPerToken?: string;
+    poolAction?: "created" | "reused";
+    launchCostStatus?: "complete" | "incomplete";
+    totalLaunchCostLamports?: string;
+    totalLaunchCostSol?: string;
+    missingLaunchTransactions?: number;
     updatedAt: string;
   };
 }
