@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dist-server/
+.local/
+.env
+.env.*
+!.env.example
+.playwright-cli/
+output/
+coverage/
+*.log
+.DS_Store

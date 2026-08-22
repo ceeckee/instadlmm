@@ -1,0 +1,49 @@
+{
+  "name": "instadlmm",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.22.2"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n api,ui -c yellow,cyan \"node --env-file-if-exists=.env --import tsx --watch src/server/index.ts\" \"vite\"",
+    "build": "vite build && tsc -p tsconfig.server.json",
+    "start": "node --env-file-if-exists=.env dist-server/server/index.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.scripts.json --noEmit",
+    "wallet:generate": "tsx scripts/wallet.ts generate",
+    "wallet:import": "tsx scripts/wallet.ts import",
+    "devnet:fixture": "node --env-file-if-exists=.env --import tsx scripts/devnet-fixture.ts"
+  },
+  "dependencies": {
+    "@fastify/static": "10.1.3",
+    "@meteora-ag/dlmm": "1.9.14",
+    "@solana/spl-token": "0.4.15",
+    "@solana/web3.js": "1.98.4",
+    "bn.js": "5.2.5",
+    "bs58": "6.0.0",
+    "decimal.js": "10.6.0",
+    "fastify": "5.12.1",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "10.4.1",
+    "@testing-library/react": "16.3.2",
+    "@testing-library/user-event": "14.6.5",
+    "@types/bn.js": "5.2.0",
+    "@types/node": "26.2.0",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.4",
+    "@vitejs/plugin-react": "6.1.0",
+    "concurrently": "9.2.4",
+    "jsdom": "30.0.1",
+    "tsx": "4.23.12",
+    "typescript": "6.0.2",
+    "vite": "8.2.2",
+    "vitest": "4.1.11"
+  }
+}
