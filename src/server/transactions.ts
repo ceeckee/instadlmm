@@ -47,7 +47,8 @@ export class TransactionConfirmationUnknownError extends Error {
 
   constructor(
     public readonly signature: string,
-    public readonly lastValidBlockHeight: number
+    public readonly lastValidBlockHeight: number,
+    public readonly costSignatures: string[] = [signature]
   ) {
     super(`Transaction ${signature} was submitted, but RPC confirmation is currently unavailable.`);
     this.name = "TransactionConfirmationUnknownError";
@@ -59,7 +60,8 @@ export class TransactionSubmissionUnknownError extends Error {
 
   constructor(
     public readonly signature: string,
-    public readonly lastValidBlockHeight: number
+    public readonly lastValidBlockHeight: number,
+    public readonly costSignatures: string[] = [signature]
   ) {
     super(`Transaction ${signature} was signed, but submission acknowledgement is unavailable.`);
     this.name = "TransactionSubmissionUnknownError";
@@ -79,6 +81,7 @@ export interface AcceleratedTransactionDependencies {
 
 export interface AcceleratedTransactionResult {
   signature: string;
+  costSignatures: string[];
   submissionRoute: "jito-transaction" | "jito-bundle";
   acceleration: AccelerationPlan;
 }
@@ -180,14 +183,15 @@ export async function sendAcceleratedLegacyTransaction(
     try {
       returnedSignature = await dependencies.jito.sendTransaction(directBytes);
     } catch {
-      throw new TransactionSubmissionUnknownError(expectedSignature, latest.lastValidBlockHeight);
+      throw new TransactionSubmissionUnknownError(expectedSignature, latest.lastValidBlockHeight, [expectedSignature]);
     }
     if (returnedSignature !== expectedSignature) {
       throw new TransactionSubmissionUnknownError(expectedSignature, latest.lastValidBlockHeight);
     }
-    await confirmSubmittedTransaction(connection, latest, expectedSignature);
+    await confirmSubmittedTransaction(connection, latest, expectedSignature, [expectedSignature]);
     return {
       signature: expectedSignature,
+      costSignatures: [expectedSignature],
       submissionRoute: "jito-transaction",
       acceleration
     };
@@ -205,6 +209,7 @@ export async function sendAcceleratedLegacyTransaction(
   }).add(tipInstruction);
   tipTransaction.sign(signers[0]);
   const tipBytes = tipTransaction.serialize();
+  const tipSignature = transactionSignature(tipTransaction);
   await simulatePreparedTransaction(connection, tipTransaction);
   await dependencies.reserveAcceleration(acceleration.totalAccelerationLamports);
 
@@ -212,10 +217,19 @@ export async function sendAcceleratedLegacyTransaction(
   try {
     await dependencies.jito.sendBundle([mainBytes, tipBytes]);
   } catch {
-    throw new TransactionSubmissionUnknownError(signature, latest.lastValidBlockHeight);
+    throw new TransactionSubmissionUnknownError(
+      signature,
+      latest.lastValidBlockHeight,
+      [signature, tipSignature]
+    );
   }
-  await confirmSubmittedTransaction(connection, latest, signature);
-  return { signature, submissionRoute: "jito-bundle", acceleration };
+  await confirmSubmittedTransaction(connection, latest, signature, [signature, tipSignature]);
+  return {
+    signature,
+    costSignatures: [signature, tipSignature],
+    submissionRoute: "jito-bundle",
+    acceleration
+  };
 }
 
 async function prepareLegacyTransaction(
@@ -247,13 +261,14 @@ async function simulatePreparedTransaction(
 async function confirmSubmittedTransaction(
   connection: Connection,
   latest: { blockhash: string; lastValidBlockHeight: number },
-  signature: string
+  signature: string,
+  costSignatures: string[]
 ): Promise<void> {
   let confirmation;
   try {
     confirmation = await connection.confirmTransaction({ ...latest, signature }, "confirmed");
   } catch {
-    throw new TransactionConfirmationUnknownError(signature, latest.lastValidBlockHeight);
+    throw new TransactionConfirmationUnknownError(signature, latest.lastValidBlockHeight, costSignatures);
   }
   if (confirmation.value.err) {
     throw new TransactionConfirmationError(signature, confirmation.value.err);

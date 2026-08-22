@@ -38,6 +38,7 @@ export interface LaunchJournalRecord {
   accelerationReservedLamports?: number;
   poolAction?: PoolAction;
   launchCost?: LaunchCostAccounting;
+  costSignatures?: string[];
   lastError?: unknown;
 }
 
@@ -216,6 +217,7 @@ function serializeError(error: unknown): unknown {
       liquidityIndex?: unknown;
       totalLiquidityTransactions?: unknown;
       positionPublicKey?: unknown;
+      costSignatures?: unknown;
     };
     return redactSecrets({
       name: error.name,
@@ -225,7 +227,10 @@ function serializeError(error: unknown): unknown {
       ...(Number.isSafeInteger(candidate.lastValidBlockHeight) ? { lastValidBlockHeight: candidate.lastValidBlockHeight } : {}),
       ...(Number.isSafeInteger(candidate.liquidityIndex) ? { liquidityIndex: candidate.liquidityIndex } : {}),
       ...(Number.isSafeInteger(candidate.totalLiquidityTransactions) ? { totalLiquidityTransactions: candidate.totalLiquidityTransactions } : {}),
-      ...(typeof candidate.positionPublicKey === "string" ? { positionPublicKey: candidate.positionPublicKey } : {})
+      ...(typeof candidate.positionPublicKey === "string" ? { positionPublicKey: candidate.positionPublicKey } : {}),
+      ...(Array.isArray(candidate.costSignatures) && candidate.costSignatures.every((item) => typeof item === "string")
+        ? { costSignatures: candidate.costSignatures }
+        : {})
     });
   }
   return redactSecrets(error);

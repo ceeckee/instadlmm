@@ -14,7 +14,12 @@ export interface DepositLiquidityInput {
   poolAddress: string;
   positionPublicKey: string;
   skipConfirmed: number;
-  onConfirmed: (index: number, signature: string, total: number) => Promise<void>;
+  onConfirmed: (
+    index: number,
+    signature: string,
+    total: number,
+    costSignatures?: string[]
+  ) => Promise<void>;
   accelerationBudget?: LaunchAccelerationBudget;
 }
 
@@ -31,7 +36,7 @@ export interface LaunchClient {
     plan: LaunchPlan,
     wallet: Keypair,
     accelerationBudget?: LaunchAccelerationBudget
-  ): Promise<string>;
+  ): Promise<string | LaunchSubmission>;
   ensurePosition(input: {
     plan: LaunchPlan;
     wallet: Keypair;
@@ -39,7 +44,7 @@ export interface LaunchClient {
     existingPositionPublicKey?: string;
     onPrepared?: (positionPublicKey: string) => Promise<void>;
     accelerationBudget?: LaunchAccelerationBudget;
-  }): Promise<{ positionPublicKey: string; signature?: string }>;
+  }): Promise<{ positionPublicKey: string; signature?: string; costSignatures?: string[] }>;
   depositLiquidity(input: DepositLiquidityInput): Promise<void>;
   verifyLaunch(input: {
     plan: LaunchPlan;
@@ -51,6 +56,11 @@ export interface LaunchClient {
     signature: string,
     lastValidBlockHeight: number
   ): Promise<"confirmed" | "failed" | "expired" | "pending">;
+}
+
+export interface LaunchSubmission {
+  signature: string;
+  costSignatures: string[];
 }
 
 export class SubmissionPendingError extends Error {
@@ -135,6 +145,14 @@ async function runLaunchUnlocked(
       if (reconciliation === "pending") throw new SubmissionPendingError(ambiguous.signature);
       if (reconciliation === "confirmed") reconciledSignature = ambiguous.signature;
       record = await journal.resume(id);
+      if (reconciliation === "confirmed") {
+        record = await journal.transition(id, activePhase(record), {
+          costSignatures: mergeSignatures(
+            record.costSignatures,
+            ambiguous.costSignatures ?? [ambiguous.signature]
+          )
+        });
+      }
       if (
         reconciliation === "confirmed" &&
         record.phase === "depositing" &&
@@ -162,13 +180,18 @@ async function runLaunchUnlocked(
     try {
       const poolAlreadyExists = await client.poolExists(poolAddress);
       if (poolAlreadyExists) await client.assertPoolCompatible(plan, poolAddress);
-      const signature = poolAlreadyExists
+      const submission = poolAlreadyExists
         ? undefined
         : await client.createPool(plan, wallet, accelerationBudget);
+      const receipt = launchReceipt(submission);
       record = await journal.transition(id, "pool-created", {
         poolAddress,
         poolAction: poolAlreadyExists ? "reused" : "created",
-        poolCreateSignature: signature ?? reconciledSignature
+        poolCreateSignature: receipt?.signature ?? reconciledSignature,
+        costSignatures: mergeSignatures(
+          record.costSignatures,
+          receipt?.costSignatures ?? (reconciledSignature ? [reconciledSignature] : [])
+        )
       });
     } catch (error) {
       await journal.fail(id, "planned", error);
@@ -190,7 +213,11 @@ async function runLaunchUnlocked(
       });
       record = await journal.transition(id, "position-created", {
         positionPublicKey: position.positionPublicKey,
-        positionCreateSignature: position.signature
+        positionCreateSignature: position.signature,
+        costSignatures: mergeSignatures(
+          record.costSignatures,
+          position.costSignatures ?? (position.signature ? [position.signature] : [])
+        )
       });
     } catch (error) {
       await journal.fail(id, "pool-created", error);
@@ -210,12 +237,16 @@ async function runLaunchUnlocked(
         poolAddress,
         positionPublicKey: required(record.positionPublicKey, "position public key"),
         skipConfirmed: record.completedLiquidityTransactions ?? 0,
-        onConfirmed: async (index, signature, total) => {
+        onConfirmed: async (index, signature, total, costSignatures) => {
           const current = await journal.read(id);
           const signatures = [...(current.liquiditySignatures ?? [])];
           if (!signatures.includes(signature)) signatures.push(signature);
           record = await journal.transition(id, "depositing", {
             liquiditySignatures: signatures,
+            costSignatures: mergeSignatures(
+              current.costSignatures,
+              costSignatures ?? [signature]
+            ),
             completedLiquidityTransactions: Math.max(
               current.completedLiquidityTransactions ?? 0,
               index + 1
@@ -289,6 +320,7 @@ function ambiguousSubmission(value: unknown): {
   lastValidBlockHeight: number;
   liquidityIndex?: number;
   totalLiquidityTransactions?: number;
+  costSignatures?: string[];
 } | undefined {
   const error = value as {
     code?: unknown;
@@ -296,6 +328,7 @@ function ambiguousSubmission(value: unknown): {
     lastValidBlockHeight?: unknown;
     liquidityIndex?: unknown;
     totalLiquidityTransactions?: unknown;
+    costSignatures?: unknown;
   } | undefined;
   if (
     !error ||
@@ -311,6 +344,18 @@ function ambiguousSubmission(value: unknown): {
     ...(Number.isSafeInteger(error.liquidityIndex) ? { liquidityIndex: Number(error.liquidityIndex) } : {}),
     ...(Number.isSafeInteger(error.totalLiquidityTransactions)
       ? { totalLiquidityTransactions: Number(error.totalLiquidityTransactions) }
+      : {}),
+    ...(Array.isArray(error.costSignatures) && error.costSignatures.every((item) => typeof item === "string")
+      ? { costSignatures: error.costSignatures }
       : {})
   };
+}
+
+function launchReceipt(value: string | LaunchSubmission | undefined): LaunchSubmission | undefined {
+  if (typeof value === "string") return { signature: value, costSignatures: [value] };
+  return value;
+}
+
+function mergeSignatures(current: string[] | undefined, next: string[]): string[] {
+  return [...new Set([...(current ?? []), ...next])];
 }

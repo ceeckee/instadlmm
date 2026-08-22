@@ -23,7 +23,8 @@ import type { LaunchPlan, Network } from "../domain/launch-plan.js";
 import type {
   DepositLiquidityInput,
   LaunchAccelerationBudget,
-  LaunchClient
+  LaunchClient,
+  LaunchSubmission
 } from "./launch-runner.js";
 import {
   sendAndConfirmLegacyTransaction,
@@ -71,7 +72,7 @@ export type AcceleratedSender = (
   transaction: Transaction,
   signers: Signer[],
   accelerationBudget: LaunchAccelerationBudget
-) => Promise<{ signature: string }>;
+) => Promise<{ signature: string; costSignatures?: string[] }>;
 
 export class MainnetAccelerationRequiredError extends Error {
   readonly code = "MAINNET_ACCELERATION_REQUIRED";
@@ -598,7 +599,7 @@ export class MeteoraOnchainClient implements LaunchClient {
     plan: LaunchPlan,
     wallet: Keypair,
     accelerationBudget?: LaunchAccelerationBudget
-  ): Promise<string> {
+  ): Promise<LaunchSubmission> {
     assertSubmissionAllowed(this.network, this.mainnetEnabled);
     this.assertNetwork(plan);
     const transaction = await this.buildCreatePoolTransaction(plan, wallet.publicKey);
@@ -612,7 +613,7 @@ export class MeteoraOnchainClient implements LaunchClient {
     existingPositionPublicKey?: string;
     onPrepared?: (positionPublicKey: string) => Promise<void>;
     accelerationBudget?: LaunchAccelerationBudget;
-  }): Promise<{ positionPublicKey: string; signature?: string }> {
+  }): Promise<{ positionPublicKey: string; signature?: string; costSignatures?: string[] }> {
     assertSubmissionAllowed(this.network, this.mainnetEnabled);
     this.assertNetwork(input.plan);
     const pool = await this.hydrate(input.poolAddress);
@@ -633,12 +634,16 @@ export class MeteoraOnchainClient implements LaunchClient {
       position.publicKey,
       input.wallet.publicKey
     );
-    const signature = await this.submit(
+    const submission = await this.submit(
       transaction,
       [input.wallet, position],
       input.accelerationBudget
     );
-    return { positionPublicKey: position.publicKey.toBase58(), signature };
+    return {
+      positionPublicKey: position.publicKey.toBase58(),
+      signature: submission.signature,
+      costSignatures: submission.costSignatures
+    };
   }
 
   async depositLiquidity(input: DepositLiquidityInput): Promise<void> {
@@ -663,9 +668,9 @@ export class MeteoraOnchainClient implements LaunchClient {
 
     for (let index = input.skipConfirmed; index < transactions.length; index += 1) {
       const transaction = transactions[index];
-      let signature: string;
+      let submission: LaunchSubmission;
       try {
-        signature = await this.submit(
+        submission = await this.submit(
           transaction,
           [input.wallet],
           input.accelerationBudget
@@ -679,7 +684,12 @@ export class MeteoraOnchainClient implements LaunchClient {
         }
         throw error;
       }
-      await input.onConfirmed(index, signature, transactions.length);
+      await input.onConfirmed(
+        index,
+        submission.signature,
+        transactions.length,
+        submission.costSignatures
+      );
     }
   }
 
@@ -831,14 +841,19 @@ export class MeteoraOnchainClient implements LaunchClient {
     transaction: Transaction,
     signers: Signer[],
     accelerationBudget?: LaunchAccelerationBudget
-  ): Promise<string> {
+  ): Promise<LaunchSubmission> {
     assertAccelerationAvailable(this.network, this.acceleratedSender);
     if (this.network === "mainnet-beta") {
       if (!accelerationBudget) throw new MainnetAccelerationRequiredError();
-      return (await this.acceleratedSender!(transaction, signers, accelerationBudget)).signature;
+      const result = await this.acceleratedSender!(transaction, signers, accelerationBudget);
+      return {
+        signature: result.signature,
+        costSignatures: result.costSignatures ?? [result.signature]
+      };
     }
     await simulateLegacyTransaction(this.connection, transaction, signers);
-    return sendAndConfirmLegacyTransaction(this.connection, transaction, signers);
+    const signature = await sendAndConfirmLegacyTransaction(this.connection, transaction, signers);
+    return { signature, costSignatures: [signature] };
   }
 
   private assertPoolMatchesPlan(

@@ -217,6 +217,7 @@ describe("legacy transaction helpers", () => {
     expect(reserveAcceleration).toHaveBeenCalledWith(2_005_500);
     expect(events).toEqual(["simulate", "simulate", "reserve", "send"]);
     expect(result).toMatchObject({ submissionRoute: "jito-transaction", acceleration: { jitoTipLamports: 2_000_000 } });
+    expect(result.costSignatures).toEqual([result.signature]);
     expect(connection.confirmTransaction).toHaveBeenCalledWith(
       { ...latest, signature: result.signature },
       "confirmed"
@@ -272,6 +273,9 @@ describe("legacy transaction helpers", () => {
     );
 
     expect(result.submissionRoute).toBe("jito-bundle");
+    expect(result.costSignatures).toHaveLength(2);
+    expect(result.costSignatures[0]).toBe(result.signature);
+    expect(result.costSignatures[1]).not.toBe(result.signature);
     expect(jito.sendTransaction).not.toHaveBeenCalled();
     expect(jito.sendBundle).toHaveBeenCalledWith([
       expect.any(Uint8Array),

@@ -103,6 +103,7 @@ function needsAccounting(record: LaunchJournalRecord, nowMs: number): boolean {
 }
 
 function signaturesFor(record: LaunchJournalRecord): string[] {
+  if (record.costSignatures) return record.costSignatures;
   return [
     record.poolCreateSignature,
     record.positionCreateSignature,

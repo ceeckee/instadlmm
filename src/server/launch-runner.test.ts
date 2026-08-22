@@ -136,6 +136,34 @@ describe("runLaunch", () => {
     expect(client.verifyLaunch).toHaveBeenCalledOnce();
   });
 
+  it("journals every cost-bearing signature from direct and bundled submissions", async () => {
+    const root = await mkdtemp(join(tmpdir(), "instadlmm-runner-"));
+    const journal = new LaunchJournal(root);
+    const client = fakeClient(false);
+    client.createPool.mockResolvedValueOnce({
+      signature: "sig-pool",
+      costSignatures: ["sig-pool", "sig-pool-tip"]
+    });
+    client.ensurePosition.mockResolvedValueOnce({
+      positionPublicKey: "Position11111111111111111111111111111111111",
+      signature: "sig-position",
+      costSignatures: ["sig-position"]
+    });
+    client.depositLiquidity.mockImplementationOnce(async ({ onConfirmed }) => {
+      await onConfirmed(0, "sig-liquidity", 1, ["sig-liquidity", "sig-liquidity-tip"]);
+    });
+
+    const result = await runLaunch(plan, Keypair.generate(), client, journal);
+
+    expect(result.costSignatures).toEqual([
+      "sig-pool",
+      "sig-pool-tip",
+      "sig-position",
+      "sig-liquidity",
+      "sig-liquidity-tip"
+    ]);
+  });
+
   it("reuses a compatible existing pool and continues with a new position", async () => {
     const root = await mkdtemp(join(tmpdir(), "instadlmm-runner-"));
     const journal = new LaunchJournal(root);

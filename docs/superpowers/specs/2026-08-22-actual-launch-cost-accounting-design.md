@@ -15,13 +15,15 @@ Show the operator the confirmed total SOL paid to launch each locally journaled 
 
 The value is calculated from the wallet entry in each transaction's confirmed `preBalances` and `postBalances`. Token value is not converted to SOL and unrelated wallet activity is excluded. Duplicate signatures are counted once.
 
+Direct Jito submissions keep the main transaction signature. Oversized atomic bundles also persist the separately signed tip-transaction signature, so the total includes that tip and its transaction fee without wallet-history discovery calls.
+
 ## Pool source
 
 New launches persist `poolAction: "created" | "reused"` at the existing-pool decision. Historical records are projected as `created` when they contain a pool-creation signature and `reused` when they do not.
 
 ## RPC and persistence contract
 
-Cost accounting uses one batched `getTransactions` request for all launch signatures. A complete result is persisted in the existing mode-`0600` local launch journal and every later page refresh reads it locally without another transaction-history request.
+Cost accounting uses one batched `getParsedTransactions` request for all cost-bearing launch signatures. A complete result is persisted in the existing mode-`0600` local launch journal and every later page refresh reads it locally without another transaction-history request.
 
 If one or more transactions are temporarily unavailable, the journal persists an incomplete result and a retry timestamp. Position refresh may retry only after a five-minute cooldown. The UI must show `Cost incomplete` and the missing transaction count rather than presenting a partial number as exact.
 

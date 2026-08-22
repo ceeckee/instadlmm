@@ -104,6 +104,8 @@ export interface LaunchTransactionReader {
 6. persist incomplete status and a five-minute retry timestamp otherwise;
 7. catch RPC lookup failure and persist the same retryable incomplete state without blocking the caller.
 
+The accelerated transaction sender must return every cost-bearing signature. Direct submissions return the main signature; oversized Jito bundles return both the main and separate tip-transaction signatures. Persist those signatures through successful and ambiguous-confirmation recovery paths so accounting never needs a broad wallet-history scan.
+
 - [ ] **Step 4: Run the accounting tests and verify GREEN**
 
 Run: `npm test -- src/server/launch-cost-accounting.test.ts`
