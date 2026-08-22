@@ -167,6 +167,7 @@ async function runLaunchUnlocked(
         : await client.createPool(plan, wallet, accelerationBudget);
       record = await journal.transition(id, "pool-created", {
         poolAddress,
+        poolAction: poolAlreadyExists ? "reused" : "created",
         poolCreateSignature: signature ?? reconciledSignature
       });
     } catch (error) {

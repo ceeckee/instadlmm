@@ -10,6 +10,17 @@ export type ActiveLaunchPhase =
   | "complete";
 export type LaunchPhase = ActiveLaunchPhase | "failed";
 
+export type PoolAction = "created" | "reused";
+
+export interface LaunchCostAccounting {
+  status: "complete" | "incomplete";
+  totalLamports?: string;
+  transactionCount: number;
+  missingTransactionCount: number;
+  calculatedAt: string;
+  retryAfter?: string;
+}
+
 export interface LaunchJournalRecord {
   id: string;
   phase: LaunchPhase;
@@ -25,6 +36,8 @@ export interface LaunchJournalRecord {
   completedLiquidityTransactions?: number;
   totalLiquidityTransactions?: number;
   accelerationReservedLamports?: number;
+  poolAction?: PoolAction;
+  launchCost?: LaunchCostAccounting;
   lastError?: unknown;
 }
 
@@ -129,6 +142,22 @@ export class LaunchJournal {
         isResumableRecord(record)
       )
       [0];
+  }
+
+  async recordAccounting(
+    id: string,
+    launchCost: LaunchCostAccounting,
+    poolAction?: PoolAction
+  ): Promise<LaunchJournalRecord> {
+    const current = await this.read(id);
+    const next = cleanRecord({
+      ...current,
+      poolAction: poolAction ?? current.poolAction,
+      launchCost: validateLaunchCost(launchCost),
+      updatedAt: new Date().toISOString()
+    });
+    await this.write(next);
+    return next;
   }
 
   private pathFor(id: string): string {
@@ -239,6 +268,22 @@ function canTransition(from: LaunchPhase, to: ActiveLaunchPhase): boolean {
     failed: []
   };
   return allowed[from].includes(to);
+}
+
+function validateLaunchCost(value: LaunchCostAccounting): LaunchCostAccounting {
+  if (
+    !["complete", "incomplete"].includes(value.status) ||
+    !Number.isSafeInteger(value.transactionCount) || value.transactionCount < 0 ||
+    !Number.isSafeInteger(value.missingTransactionCount) || value.missingTransactionCount < 0 ||
+    !Number.isFinite(Date.parse(value.calculatedAt)) ||
+    (value.retryAfter !== undefined && !Number.isFinite(Date.parse(value.retryAfter))) ||
+    (value.totalLamports !== undefined && !/^\d+$/.test(value.totalLamports)) ||
+    (value.status === "complete" && value.totalLamports === undefined) ||
+    (value.status === "complete" && value.missingTransactionCount !== 0)
+  ) {
+    throw new Error("Invalid launch cost accounting record.");
+  }
+  return { ...value };
 }
 
 async function exists(path: string): Promise<boolean> {

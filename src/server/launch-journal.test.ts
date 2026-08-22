@@ -63,6 +63,44 @@ describe("launch journal", () => {
     });
   });
 
+  it("persists launch accounting without changing the confirmed launch state", async () => {
+    const root = await mkdtemp(join(tmpdir(), "instadlmm-journal-"));
+    const journal = new LaunchJournal(root);
+    const id = createLaunchId(manifest);
+
+    await journal.create(id, manifest);
+    await journal.transition(id, "pool-created", {
+      poolAddress: "Pool111111111111111111111111111111111111111",
+      poolAction: "created"
+    });
+    await journal.transition(id, "position-created", {
+      positionPublicKey: "Position11111111111111111111111111111111111"
+    });
+    await journal.transition(id, "depositing");
+    await journal.transition(id, "complete");
+
+    const accounted = await journal.recordAccounting(id, {
+      status: "complete",
+      totalLamports: "12345",
+      transactionCount: 3,
+      missingTransactionCount: 0,
+      calculatedAt: "2026-08-22T12:00:00.000Z"
+    }, "created");
+
+    expect(accounted).toMatchObject({
+      id,
+      phase: "complete",
+      manifest,
+      poolAction: "created",
+      launchCost: {
+        status: "complete",
+        totalLamports: "12345",
+        transactionCount: 3,
+        missingTransactionCount: 0
+      }
+    });
+  });
+
   it("never writes secret-key fields or 64-byte key arrays", async () => {
     const root = await mkdtemp(join(tmpdir(), "instadlmm-journal-"));
     const journal = new LaunchJournal(root);

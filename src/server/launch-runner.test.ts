@@ -128,6 +128,7 @@ describe("runLaunch", () => {
     const result = await runLaunch(plan, Keypair.generate(), client, journal);
 
     expect(result.phase).toBe("complete");
+    expect(result.poolAction).toBe("created");
     expect(result.poolCreateSignature).toBe("sig-pool");
     expect(result.positionCreateSignature).toBe("sig-position");
     expect(result.liquiditySignatures).toEqual(["sig-liquidity-0", "sig-liquidity-1"]);
@@ -143,6 +144,7 @@ describe("runLaunch", () => {
     const result = await runLaunch(plan, Keypair.generate(), client, journal);
 
     expect(result.phase).toBe("complete");
+    expect(result.poolAction).toBe("reused");
     expect(client.assertPoolCompatible).toHaveBeenCalledWith(
       plan,
       "Pool111111111111111111111111111111111111111"
