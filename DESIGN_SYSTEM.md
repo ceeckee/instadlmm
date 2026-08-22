@@ -60,3 +60,4 @@ One operator has a token mint and needs to create and seed a Meteora DLMM pool w
 - Destructive action: `Sell all` is brick red, selected-position-only, and always opens a review dialog before any transaction is sent.
 - The network is fixed to mainnet. Show `MAINNET`, the local wallet, and the `0.1 SOL total acceleration budget` launch guardrail instead of rendering a network control.
 - The result surface shows captured Jupiter price, actual rounded pool price, Jupiter block ID, pool address, and confirmed transaction progress. It never asks for price or FDV. The position rail is always reconstructed from Solana, while local storage remembers only the selected address.
+- Completed launch and restored-position facts show the confirmed total wallet SOL outflow and whether this launch created or reused the pool. Incomplete RPC history is labeled explicitly and never presented as an exact cost.

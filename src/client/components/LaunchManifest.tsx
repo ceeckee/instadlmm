@@ -25,6 +25,12 @@ export function LaunchManifest({ result }: { result: InstantLaunchResponse }) {
         <ManifestValue term="Fee / bin step" value={`${plan.feeBps / 100}% · ${plan.binStep}`} />
         <ManifestValue term="Token balance" value={inspection.walletTokenBalanceUi} />
         <ManifestValue term="SOL balance" value={inspection.walletSol} />
+        {record.poolAction && (
+          <ManifestValue term="Pool source" value={poolSourceLabel(record.poolAction)} />
+        )}
+        {record.launchCost && (
+          <ManifestValue term="Total launch cost" value={launchCostLabel(record.launchCost)} />
+        )}
       </dl>
 
       {record.poolAddress && <AddressLine label="Pool PDA" value={record.poolAddress} />}
@@ -41,6 +47,30 @@ export function LaunchManifest({ result }: { result: InstantLaunchResponse }) {
       </p>
     </div>
   );
+}
+
+function poolSourceLabel(action: "created" | "reused") {
+  return action === "created" ? "Created by this launch" : "Existing pool reused";
+}
+
+function launchCostLabel(cost: InstantLaunchResponse["record"]["launchCost"]) {
+  if (cost?.status === "complete" && cost.totalLamports !== undefined) {
+    return `${formatLamports(cost.totalLamports)} SOL`;
+  }
+  return incompleteCostLabel(cost?.missingTransactionCount ?? 0);
+}
+
+function incompleteCostLabel(missing: number) {
+  if (missing === 1) return "Cost incomplete · 1 transaction unavailable";
+  if (missing > 1) return `Cost incomplete · ${missing} transactions unavailable`;
+  return "Cost incomplete · transaction history unavailable";
+}
+
+function formatLamports(raw: string) {
+  const padded = raw.padStart(10, "0");
+  const whole = padded.slice(0, -9);
+  const fraction = padded.slice(-9).replace(/0+$/, "");
+  return fraction ? `${whole}.${fraction}` : whole;
 }
 
 function ManifestValue({ term, value }: { term: string; value: string }) {

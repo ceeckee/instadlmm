@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App.js";
-import type { ApiClient } from "./api.js";
+import type { ApiClient, PositionView } from "./api.js";
 
 const mint = "Mint111111111111111111111111111111111111111";
 
@@ -138,7 +138,15 @@ function clientFixture(): ApiClient {
         poolAddress: "Pool111111111111111111111111111111111111111",
         poolCreateSignature: "sig-pool",
         positionCreateSignature: "sig-position",
-        liquiditySignatures: ["sig-liquidity"]
+        liquiditySignatures: ["sig-liquidity"],
+        poolAction: "created",
+        launchCost: {
+          status: "complete",
+          totalLamports: "12345",
+          transactionCount: 3,
+          missingTransactionCount: 0,
+          calculatedAt: "2026-08-22T12:00:00.000Z"
+        }
       }
     }),
     launchStatus: vi.fn(),
@@ -188,6 +196,10 @@ describe("App", () => {
     expect(screen.getByText("0.000001 SOL")).toBeTruthy();
     expect(screen.getByText("Block 123456")).toBeTruthy();
     expect(screen.getByText(/195 bins/i)).toBeTruthy();
+    expect(screen.getByText("Total launch cost")).toBeTruthy();
+    expect(screen.getByText("0.000012345 SOL")).toBeTruthy();
+    expect(screen.getByText("Pool source")).toBeTruthy();
+    expect(screen.getByText("Created by this launch")).toBeTruthy();
   });
 
   it("calculates and shows a clean fresh-pool cost ledger before launch", async () => {
@@ -316,6 +328,23 @@ describe("App", () => {
     expect(client.exitPreview).not.toHaveBeenCalled();
     expect(client.exitPosition).not.toHaveBeenCalled();
     expect(client.retrySale).not.toHaveBeenCalled();
+  });
+
+  it("shows reused pool source and an honest incomplete-cost state", async () => {
+    const client = clientFixture();
+    const position = positionFixture();
+    position.launch = {
+      ...position.launch!,
+      poolAction: "reused",
+      launchCostStatus: "incomplete",
+      missingLaunchTransactions: 1
+    };
+    vi.mocked(client.positions).mockResolvedValueOnce({ positions: [position], exits: [] });
+
+    render(<App client={client} />);
+
+    expect(await screen.findByText("Existing pool reused")).toBeTruthy();
+    expect(screen.getByText("Cost incomplete · 1 transaction unavailable")).toBeTruthy();
   });
 
   it("reviews the selected position and requires explicit confirmation before Sell all", async () => {
@@ -449,7 +478,7 @@ describe("App", () => {
   });
 });
 
-function positionFixture() {
+function positionFixture(): PositionView {
   return {
     positionPublicKey: "Position11111111111111111111111111111111111",
     poolAddress: "Pool111111111111111111111111111111111111111",
@@ -480,6 +509,11 @@ function positionFixture() {
       rangePercent: 1000,
       feeBps: 100,
       binStep: 125,
+      poolAction: "created",
+      launchCostStatus: "complete",
+      totalLaunchCostLamports: "12345",
+      totalLaunchCostSol: "0.000012345",
+      missingLaunchTransactions: 0,
       updatedAt: new Date().toISOString()
     }
   };

@@ -193,6 +193,15 @@ function PositionDetail({
         <Fact label="Active / range bins" value={`${position.activeBinId} · ${position.lowerBinId}→${position.upperBinId}`} />
         {position.launch?.feeBps && <Fact label="Fee" value={`${position.launch.feeBps / 100}%`} />}
         {position.launch?.binStep && <Fact label="Bin step" value={String(position.launch.binStep)} />}
+        {position.launch?.poolAction && (
+          <Fact
+            label="Pool source"
+            value={position.launch.poolAction === "created" ? "Created by this launch" : "Existing pool reused"}
+          />
+        )}
+        {position.launch?.launchCostStatus && (
+          <Fact label="Total launch cost" value={positionLaunchCost(position)} />
+        )}
       </dl>
 
       <div className="rail-addresses">
@@ -277,4 +286,15 @@ function compactAmount(value: string) {
   const [whole, fraction = ""] = value.split(".");
   if (whole.length > 9) return `${whole.slice(0, -6)}.${whole.slice(-6, -3)}m`;
   return fraction ? `${whole}.${fraction.slice(0, 6)}` : whole;
+}
+
+function positionLaunchCost(position: PositionView) {
+  const launch = position.launch;
+  if (launch?.launchCostStatus === "complete" && launch.totalLaunchCostSol !== undefined) {
+    return `${launch.totalLaunchCostSol} SOL`;
+  }
+  const missing = launch?.missingLaunchTransactions ?? 0;
+  if (missing === 1) return "Cost incomplete · 1 transaction unavailable";
+  if (missing > 1) return `Cost incomplete · ${missing} transactions unavailable`;
+  return "Cost incomplete · transaction history unavailable";
 }
