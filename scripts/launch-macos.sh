@@ -5,9 +5,8 @@ set -euo pipefail
 readonly PROJECT_DIR="/Users/petriky/Documents/instadlmm"
 readonly PORT="7580"
 readonly URL="http://127.0.0.1:${PORT}/"
-readonly LOG_DIR="$PROJECT_DIR/.local"
-readonly LOG_FILE="$LOG_DIR/launcher.log"
-readonly TERMINAL_COMMAND="$PROJECT_DIR/scripts/InstaDLMM.command"
+readonly LOG_DIR="/Users/petriky/Library/Logs/InstaDLMM"
+readonly LOG_FILE="$LOG_DIR/server.log"
 
 listener_pid() {
   /usr/sbin/lsof -tiTCP:${PORT} -sTCP:LISTEN 2>/dev/null | /usr/bin/head -1 || true
@@ -53,17 +52,40 @@ wait_until_ready() {
   fail_launch "InstaDLMM did not become ready within 30 seconds."
 }
 
+resolve_node() {
+  local candidate
+
+  for candidate in /Users/petriky/.local/bin/node /opt/homebrew/bin/node /usr/local/bin/node /usr/bin/node; do
+    if [[ -x "$candidate" ]]; then
+      print -r -- "$candidate"
+      return 0
+    fi
+  done
+
+  candidate="$(/bin/zsh -lic 'command -v node' 2>/dev/null | /usr/bin/tail -1 || true)"
+  if [[ -n "$candidate" && -x "$candidate" ]]; then
+    print -r -- "$candidate"
+    return 0
+  fi
+
+  return 1
+}
+
 start_server() {
-  [[ -x "$TERMINAL_COMMAND" ]] || {
-    fail_launch "The InstaDLMM Terminal command is missing or is not executable."
+  local node_bin
+
+  node_bin="$(resolve_node)" || {
+    fail_launch "Node.js could not be found. Install Node.js and reopen InstaDLMM."
     return 1
   }
 
   /bin/mkdir -p "$LOG_DIR"
-  /usr/bin/open "$TERMINAL_COMMAND" || {
-    fail_launch "macOS could not open the InstaDLMM Terminal command."
-    return 1
-  }
+  print -- "[$(/bin/date -u '+%Y-%m-%dT%H:%M:%SZ')] Starting InstaDLMM" >> "$LOG_FILE"
+
+  (
+    cd "$PROJECT_DIR"
+    /usr/bin/nohup "$node_bin" --env-file-if-exists=.env dist-server/server/index.js >> "$LOG_FILE" 2>&1 </dev/null &
+  )
 }
 
 main() {

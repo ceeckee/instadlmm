@@ -4,6 +4,7 @@ set -euo pipefail
 
 readonly SCRIPT_DIR="${0:A:h}"
 readonly SOURCE_APPLESCRIPT="$SCRIPT_DIR/InstaDLMM.applescript"
+readonly SOURCE_LAUNCHER="$SCRIPT_DIR/launch-macos.sh"
 readonly APPLICATIONS_DIR="/Users/petriky/Applications"
 readonly TARGET_APP="$APPLICATIONS_DIR/InstaDLMM.app"
 
@@ -33,12 +34,20 @@ set_plist_value() {
   print -u2 -- "AppleScript source was not found at $SOURCE_APPLESCRIPT"
   exit 1
 }
+[[ -x "$SOURCE_LAUNCHER" ]] || {
+  print -u2 -- "Launcher was not found or is not executable at $SOURCE_LAUNCHER"
+  exit 1
+}
 
-/usr/bin/osacompile -o "$BUILT_APP" "$SOURCE_APPLESCRIPT"
+/usr/bin/osacompile -s -o "$BUILT_APP" "$SOURCE_APPLESCRIPT"
+/bin/mkdir -p "$BUILT_APP/Contents/Resources"
+/bin/cp -X "$SOURCE_LAUNCHER" "$BUILT_APP/Contents/Resources/launch-macos.sh"
+/bin/chmod +x "$BUILT_APP/Contents/Resources/launch-macos.sh"
 set_plist_value "CFBundleName" "string" "InstaDLMM"
 set_plist_value "CFBundleDisplayName" "string" "InstaDLMM"
 set_plist_value "CFBundleIdentifier" "string" "local.instadlmm.launcher"
 set_plist_value "LSUIElement" "bool" "true"
+/usr/bin/codesign --force --sign - "$BUILT_APP" >/dev/null
 
 /bin/mkdir -p "$APPLICATIONS_DIR"
 /usr/bin/ditto "$BUILT_APP" "$TARGET_APP"

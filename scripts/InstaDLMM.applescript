@@ -1,8 +1,23 @@
-on run
+property siteURL : "http://127.0.0.1:7580/"
+
+on launchAndOpen()
   try
-    do shell script "/bin/zsh " & quoted form of "/Users/petriky/Documents/instadlmm/scripts/launch-macos.sh"
-    open location "http://127.0.0.1:7580/"
+    set launcherPath to POSIX path of (path to resource "launch-macos.sh")
+    do shell script "/bin/zsh " & quoted form of launcherPath
+    open location siteURL
   on error errorMessage
-    display dialog "InstaDLMM could not start." & return & return & errorMessage buttons {"OK"} default button "OK" with icon stop
+    display notification errorMessage with title "InstaDLMM could not start"
   end try
+end launchAndOpen
+
+on run
+  launchAndOpen()
 end run
+
+on reopen
+  launchAndOpen()
+end reopen
+
+on idle
+  return 3600
+end idle
