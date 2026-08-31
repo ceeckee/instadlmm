@@ -20,6 +20,10 @@ if process_is_expected "$$"; then
   fail "test shell was incorrectly classified as InstaDLMM"
 fi
 
+expected_terminal_command="/Users/petriky/Documents/instadlmm/scripts/InstaDLMM.command"
+[[ "${TERMINAL_COMMAND:-}" == "$expected_terminal_command" ]] || fail "launcher does not use the installed Terminal command"
+[[ -x "$SCRIPT_DIR/InstaDLMM.command" ]] || fail "$SCRIPT_DIR/InstaDLMM.command is not executable"
+
 before_pid="$(/usr/sbin/lsof -tiTCP:${PORT} -sTCP:LISTEN | /usr/bin/head -1)"
 [[ -n "$before_pid" ]] || fail "InstaDLMM must already be running on port $PORT for the reuse check"
 
