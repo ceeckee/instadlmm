@@ -10,6 +10,8 @@
     "dev": "concurrently -k -n api,ui -c yellow,cyan \"node --env-file-if-exists=.env --import tsx --watch src/server/index.ts\" \"vite\"",
     "build": "vite build && tsc -p tsconfig.server.json",
     "start": "node --env-file-if-exists=.env dist-server/server/index.js",
+    "launcher:test": "/bin/zsh scripts/launch-macos.test.sh",
+    "launcher:install": "/bin/zsh scripts/install-macos-app.sh",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.scripts.json --noEmit",
